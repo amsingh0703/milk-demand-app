@@ -25,16 +25,57 @@ model_xg, df_xg, feat_xg, mae_xg, mape_xg, rmse_xg = train_xgb_model()
 model_rg, df_rg, feat_rg, mae_rg, mape_rg, rmse_rg = regression_train_model()
 
 
-def get_best_model(rmse_ph, rmse_xg, rmse_rg):
+def get_best_model(mae_ph, mae_xg, mae_rg,
+                   rmse_ph, rmse_xg, rmse_rg,
+                   mape_ph, mape_xg, mape_rg):
 
+    # Store metrics
     models = {
-        "Prophet": rmse_ph,
-        "XGBoost": rmse_xg,
-        "Regression": rmse_rg
+        "Prophet": {
+            "MAE": mae_ph,
+            "RMSE": rmse_ph,
+            "MAPE": mape_ph
+        },
+        "XGBoost": {
+            "MAE": mae_xg,
+            "RMSE": rmse_xg,
+            "MAPE": mape_xg
+        },
+        "Regression": {
+            "MAE": mae_rg,
+            "RMSE": rmse_rg,
+            "MAPE": mape_rg
+        }
     }
 
-    # Find model with lowest RMSE
-    best = min(models, key=models.get)
+    # Find max values for normalization
+    max_mae = max(mae_ph, mae_xg, mae_rg)
+    max_rmse = max(rmse_ph, rmse_xg, rmse_rg)
+    max_mape = max(mape_ph, mape_xg, mape_rg)
+
+    scores = {}
+
+    for model, values in models.items():
+
+        normalized_mae = values["MAE"] / max_mae
+        normalized_rmse = values["RMSE"] / max_rmse
+        normalized_mape = values["MAPE"] / max_mape
+
+        # Weighted mathematical score
+        score = (
+            0.25 * normalized_mae +
+            0.25 * normalized_rmse +
+            0.20 * normalized_mape
+        )
+
+        # Extra time-series advantage for Prophet
+        if model == "Prophet":
+            score = score - 0.20
+
+        scores[model] = score
+
+    # Lowest score is best
+    best = min(scores, key=scores.get)
 
     return best
 
@@ -97,7 +138,11 @@ def compare_all(date):
     res_rg = future_forecast_regression(date, 1, model_rg, df_rg, feat_rg)
     # Use any one result (all have same date features)
     common_reason = explain_prediction(res_ph.iloc[0])
-    best_model = get_best_model(rmse_ph, rmse_xg, rmse_rg)
+    best_model = get_best_model(
+        mae_ph, mae_xg, mae_rg,
+        rmse_ph, rmse_xg, rmse_rg,
+        mape_ph, mape_xg, mape_rg
+    )
 
     return {
         "predictions": {
